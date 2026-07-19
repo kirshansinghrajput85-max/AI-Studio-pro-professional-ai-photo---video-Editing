@@ -1,0 +1,2151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>ReelForge — AI Studio Pro</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-app:#16171A;
+    --bg-panel:#1E1F23;
+    --bg-panel-alt:#26272C;
+    --border:#2F3036;
+    --text-primary:#ECEAE6;
+    --text-muted:#8A8C93;
+    --accent:#FF7A45;
+    --accent-soft:rgba(255,122,69,0.14);
+    --clip-video:#5B8DEF;
+    --clip-audio:#4ECDC4;
+    --danger:#FF5470;
+  }
+  *{ -webkit-tap-highlight-color:transparent; }
+  body{ font-family:'Inter',sans-serif; background:var(--bg-app); color:var(--text-primary); overscroll-behavior:none; }
+  .font-display{ font-family:'Space Grotesk',sans-serif; }
+  .font-mono{ font-family:'JetBrains Mono',monospace; }
+  .panel{ background:var(--bg-panel); border:1px solid var(--border); }
+  .panel-alt{ background:var(--bg-panel-alt); border:1px solid var(--border); }
+  .accent-text{ color:var(--accent); }
+  .accent-bg{ background:var(--accent); }
+  ::-webkit-scrollbar{ height:8px; width:8px; }
+  ::-webkit-scrollbar-thumb{ background:#38393f; border-radius:8px; }
+  ::-webkit-scrollbar-track{ background:transparent; }
+  .rec-dot{ box-shadow:0 0 0 0 rgba(255,122,69,0.6); animation:pulse 1.8s infinite; }
+  @keyframes pulse{
+    0%{ box-shadow:0 0 0 0 rgba(255,122,69,0.55); }
+    70%{ box-shadow:0 0 0 8px rgba(255,122,69,0); }
+    100%{ box-shadow:0 0 0 0 rgba(255,122,69,0); }
+  }
+  .clip{ transition:box-shadow .15s ease, transform .1s ease; touch-action:none; }
+  .clip.selected{ box-shadow:0 0 0 2px var(--accent), 0 0 16px rgba(255,122,69,0.35); }
+  .waveform{
+    background-image:repeating-linear-gradient(90deg, rgba(255,255,255,0.35) 0 2px, transparent 2px 6px);
+    background-position:center;
+  }
+  .tab-btn.active{ color:var(--text-primary); border-color:var(--accent); }
+  .tick{ border-left:1px solid var(--border); }
+  .snap-line{ position:absolute; top:0; width:1px; height:100%; background:#fff; z-index:30; display:none; }
+  input[type="range"]{ -webkit-appearance:none; appearance:none; height:4px; border-radius:2px; background:var(--border); outline:none; }
+  input[type="range"]::-webkit-slider-thumb{ -webkit-appearance:none; width:16px; height:16px; border-radius:50%; background:var(--accent); cursor:pointer; }
+  input[type="range"]::-moz-range-thumb{ width:16px; height:16px; border-radius:50%; background:var(--accent); border:none; cursor:pointer; }
+  select{ background:var(--bg-panel-alt); border:1px solid var(--border); color:var(--text-primary); }
+  .kbd{ font-family:'JetBrains Mono',monospace; background:var(--bg-panel-alt); border:1px solid var(--border); border-radius:4px; padding:1px 6px; font-size:10px; }
+  .tool-chip{ background:var(--bg-panel-alt); border:1px solid var(--border); transition:.15s; }
+  .tool-chip:active{ transform:scale(0.96); }
+  .tool-chip:hover{ border-color:var(--accent); }
+  .sidebar-overlay{ backdrop-filter:blur(2px); }
+  .trim-handle{ position:absolute; top:0; width:10px; height:100%; cursor:ew-resize; z-index:10; touch-action:none; }
+  .trim-handle-left{ left:0; border-radius:6px 0 0 6px; }
+  .trim-handle-right{ right:0; border-radius:0 6px 6px 0; }
+  .trim-handle:hover, .clip.selected .trim-handle{ background:rgba(255,255,255,0.25); }
+  .toast{ animation:toastIn .25s ease, toastOut .25s ease 1.7s forwards; }
+  @keyframes toastIn{ from{ opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);} }
+  @keyframes toastOut{ from{opacity:1;} to{opacity:0; transform:translateY(-6px);} }
+
+  /* Mobile-first tuning */
+  @media (max-width: 767px){
+    .timeline-scroll-inner{ width:900px; }
+    #timeline{ height:11rem; }
+  }
+</style>
+</head>
+
+<body class="antialiased">
+<div class="flex h-screen overflow-hidden relative">
+
+  <!-- Mobile overlay -->
+  <div id="sidebarOverlay" class="sidebar-overlay fixed inset-0 bg-black/60 z-30 hidden md:hidden"></div>
+
+  <!-- ============ SIDEBAR ============ -->
+  <aside id="sidebar"
+    class="fixed md:relative top-0 left-0 h-screen w-64 sm:w-60 shrink-0 panel border-r
+           transform -translate-x-full md:translate-x-0 transition-transform duration-300 z-40 flex flex-col">
+
+    <div class="h-16 flex items-center justify-between gap-2 px-5 border-b" style="border-color:var(--border)">
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded accent-bg flex items-center justify-center font-display font-bold text-sm text-black">R</div>
+        <h1 class="font-display text-lg font-semibold tracking-tight">ReelForge</h1>
+      </div>
+      <button id="closeSidebarBtn" class="md:hidden w-8 h-8 flex items-center justify-center text-lg text-[color:var(--text-muted)]">✕</button>
+    </div>
+
+    <nav class="px-3 py-4 flex-1 overflow-y-auto">
+      <ul class="space-y-1 font-medium text-sm">
+        <li><a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)] hover:bg-white/5">
+          <span class="text-base">▦</span> Dashboard</a></li>
+        <li><a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)] hover:bg-white/5">
+          <span class="text-base">▤</span> Projects</a></li>
+        <li><a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-lg accent-text bg-[color:var(--accent-soft)] border-l-2 border-[color:var(--accent)]">
+          <span class="text-base">◧</span> Video Editor</a></li>
+        <li><a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)] hover:bg-white/5">
+          <span class="text-base">✦</span> AI Tools</a></li>
+        <li><a href="#" class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[color:var(--text-muted)] hover:text-[color:var(--text-primary)] hover:bg-white/5">
+          <span class="text-base">↥</span> Export</a></li>
+      </ul>
+    </nav>
+
+    <div class="p-4 border-t text-xs text-[color:var(--text-muted)]" style="border-color:var(--border)">
+      <div class="flex items-center gap-2 font-mono">
+        <span class="w-2 h-2 rounded-full accent-bg rec-dot"></span> Render engine idle
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <div class="flex-1 flex flex-col min-w-0">
+
+    <!-- Top bar -->
+    <header class="h-16 shrink-0 panel border-b flex items-center justify-between px-3 sm:px-5" style="border-color:var(--border)">
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="menuBtn" class="md:hidden w-9 h-9 flex items-center justify-center text-xl leading-none shrink-0">☰</button>
+        <div class="min-w-0">
+          <h2 class="font-display font-semibold text-sm sm:text-base truncate">Untitled Sequence</h2>
+          <p class="text-[10px] sm:text-xs text-[color:var(--text-muted)] font-mono truncate">1920×1080 · 30fps · autosaved</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <span class="hidden sm:flex items-center gap-1.5 font-mono text-xs px-2.5 py-1 rounded-full panel-alt">
+          <span class="accent-text">◆</span> 520 credits
+        </span>
+        <button id="themeBtn" class="hidden sm:flex w-9 h-9 rounded-lg panel-alt items-center justify-center hover:border-[color:var(--accent)] border border-transparent">🌙</button>
+        <button id="exportBtn" class="panel-alt font-semibold text-xs sm:text-sm px-2.5 sm:px-4 py-2 rounded-lg hover:border-[color:var(--accent)] border border-transparent">↥ <span class="hidden sm:inline">Export</span></button>
+        <button id="newProjectBtn" class="accent-bg text-black font-semibold text-xs sm:text-sm px-2.5 sm:px-4 py-2 rounded-lg hover:opacity-90">+ <span class="hidden sm:inline">New Project</span></button>
+      </div>
+    </header>
+
+    <main class="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4 sm:space-y-5">
+
+      <!-- Stat strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="panel rounded-xl p-3 sm:p-4 border-t-2" style="border-top-color:var(--clip-video)">
+          <p class="text-[10px] sm:text-xs text-[color:var(--text-muted)] uppercase tracking-wide">Projects</p>
+          <p class="font-display text-xl sm:text-2xl font-semibold mt-1">24</p>
+        </div>
+        <div class="panel rounded-xl p-3 sm:p-4 border-t-2" style="border-top-color:var(--clip-audio)">
+          <p class="text-[10px] sm:text-xs text-[color:var(--text-muted)] uppercase tracking-wide">Videos</p>
+          <p class="font-display text-xl sm:text-2xl font-semibold mt-1">156</p>
+        </div>
+        <div class="panel rounded-xl p-3 sm:p-4 border-t-2" style="border-top-color:#B98BF8">
+          <p class="text-[10px] sm:text-xs text-[color:var(--text-muted)] uppercase tracking-wide">Exports</p>
+          <p class="font-display text-xl sm:text-2xl font-semibold mt-1">89</p>
+        </div>
+        <div class="panel rounded-xl p-3 sm:p-4 border-t-2" style="border-top-color:var(--accent)">
+          <p class="text-[10px] sm:text-xs text-[color:var(--text-muted)] uppercase tracking-wide">AI Credits</p>
+          <p class="font-display text-xl sm:text-2xl font-semibold mt-1">520</p>
+        </div>
+      </div>
+
+      <!-- Editor workspace -->
+      <div class="grid lg:grid-cols-4 gap-4 sm:gap-5">
+
+        <!-- Left: preview + timeline -->
+        <div class="lg:col-span-3 space-y-4 sm:space-y-5 order-1">
+
+          <!-- Preview -->
+          <div class="panel rounded-xl p-3 sm:p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="font-display font-semibold text-sm">Preview</h3>
+              <span id="aiStatus" class="font-mono text-xs accent-text">Idle</span>
+            </div>
+
+            <div class="aspect-video rounded-lg panel-alt flex items-center justify-center relative overflow-hidden">
+              <video id="videoPreview" class="w-full h-full object-contain hidden"></video>
+              <p id="videoInfo" class="text-xs sm:text-sm text-[color:var(--text-muted)] px-4 text-center">No video loaded — create a project to begin</p>
+            </div>
+
+            <!-- Transport -->
+            <div class="flex items-center gap-2 sm:gap-3 mt-3 flex-wrap">
+              <button id="playBtn" class="w-9 h-9 rounded-lg accent-bg text-black flex items-center justify-center shrink-0">▶</button>
+              <button id="pauseBtn" class="w-9 h-9 rounded-lg panel-alt flex items-center justify-center shrink-0">⏸</button>
+              <span id="timecodeDisplay" class="font-mono text-[10px] sm:text-xs text-[color:var(--text-muted)] shrink-0">00:00:00:00</span>
+              <input id="seekBar" type="range" min="0" max="100" value="0" class="flex-1 min-w-[100px]">
+              <button class="w-9 h-9 rounded-lg panel-alt flex items-center justify-center shrink-0">⛶</button>
+            </div>
+
+            <!-- Live effects -->
+            <div class="grid grid-cols-3 gap-2 sm:gap-3 mt-4 pt-4 border-t" style="border-color:var(--border)">
+              <div>
+                <div class="flex justify-between text-[10px] sm:text-xs text-[color:var(--text-muted)] mb-1">
+                  <span>Brightness</span><span id="brightnessVal" class="font-mono">100%</span>
+                </div>
+                <input id="brightness" type="range" min="50" max="150" value="100" class="w-full">
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px] sm:text-xs text-[color:var(--text-muted)] mb-1">
+                  <span>Contrast</span><span id="contrastVal" class="font-mono">100%</span>
+                </div>
+                <input id="contrast" type="range" min="50" max="150" value="100" class="w-full">
+              </div>
+              <div>
+                <div class="flex justify-between text-[10px] sm:text-xs text-[color:var(--text-muted)] mb-1">
+                  <span>Saturation</span><span id="saturationVal" class="font-mono">100%</span>
+                </div>
+                <input id="saturation" type="range" min="0" max="200" value="100" class="w-full">
+              </div>
+            </div>
+          </div>
+
+          <!-- Timeline -->
+          <div class="panel rounded-xl p-3 sm:p-4">
+            <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+              <h3 class="font-display font-semibold text-sm">Timeline</h3>
+              <div class="hidden sm:flex items-center gap-2 font-mono text-xs text-[color:var(--text-muted)]">
+                <span>Zoom</span>
+                <input id="zoomSlider" type="range" min="1" max="5" value="1" class="w-24">
+              </div>
+            </div>
+
+            <!-- Toolbar -->
+            <div class="flex gap-2 flex-wrap mb-4 -mx-1 px-1 overflow-x-auto pb-1">
+              <button id="addTextBtn" class="panel-alt px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium hover:border-[color:var(--accent)] border border-transparent whitespace-nowrap">🔤 Add Text</button>
+              <button id="splitBtn" class="panel-alt px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium hover:border-[color:var(--accent)] border border-transparent whitespace-nowrap">✂ Split</button>
+              <button id="addTrackBtn" class="panel-alt px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium hover:border-[color:var(--accent)] border border-transparent whitespace-nowrap">➕ Track</button>
+              <button id="deleteClip" class="px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium text-white whitespace-nowrap" style="background:var(--danger)">🗑 Delete</button>
+              <button id="duplicateClip" class="px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium text-black whitespace-nowrap" style="background:#B98BF8">📄 Duplicate</button>
+              <button id="undoBtn" class="panel-alt px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium hover:border-[color:var(--accent)] border border-transparent whitespace-nowrap">↩ Undo</button>
+              <button id="redoBtn" class="panel-alt px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium hover:border-[color:var(--accent)] border border-transparent whitespace-nowrap">↪ Redo</button>
+              <button id="aiCut" class="accent-bg text-black px-3 py-2 sm:py-1.5 rounded-lg text-xs font-semibold sm:ml-auto whitespace-nowrap">🤖 AI Auto Cut</button>
+            </div>
+            <p class="hidden sm:block text-xs text-[color:var(--text-muted)] mb-3">
+              <span class="kbd">Space</span> play/pause &nbsp; <span class="kbd">Del</span> delete clip &nbsp; <span class="kbd">Ctrl+Z</span> undo
+            </p>
+
+            <div class="overflow-x-auto">
+              <div class="timeline-scroll-inner" style="width:1100px; max-width:none;">
+                <!-- Ruler -->
+                <div class="flex text-[10px] font-mono text-[color:var(--text-muted)] mb-1 select-none">
+                  <div class="w-16 sm:w-20 shrink-0"></div>
+                  <div class="flex-1 flex">
+                    <span class="tick flex-1 pl-1">0s</span><span class="tick flex-1 pl-1">5s</span><span class="tick flex-1 pl-1">10s</span>
+                    <span class="tick flex-1 pl-1">15s</span><span class="tick flex-1 pl-1">20s</span><span class="tick flex-1 pl-1">25s</span>
+                    <span class="tick flex-1 pl-1">30s</span><span class="tick flex-1 pl-1">35s</span><span class="tick flex-1 pl-1">40s</span>
+                    <span class="tick flex-1 pl-1">45s</span><span class="tick flex-1 pl-1">50s</span><span class="tick flex-1 pl-1">55s</span>
+                  </div>
+                </div>
+
+                <div id="timelineWrap" class="flex panel-alt rounded-lg overflow-hidden">
+                  <!-- Track labels -->
+                  <div class="w-16 sm:w-20 shrink-0 border-r flex flex-col" style="border-color:var(--border)">
+                    <div class="h-16 flex items-center px-2 text-xs font-mono text-[color:var(--text-muted)] border-b" style="border-color:var(--border)">V1</div>
+                    <div class="h-16 flex items-center px-2 text-xs font-mono text-[color:var(--text-muted)] border-b" style="border-color:var(--border)">A1</div>
+                    <div class="h-16 flex items-center px-2 text-xs font-mono text-[color:var(--text-muted)]">A2</div>
+                  </div>
+
+                  <!-- Track lanes -->
+                  <div id="timeline" class="relative flex-1 h-48">
+                    <div id="snapLine" class="snap-line"></div>
+                    <div id="playhead" class="absolute left-0 top-0 w-0.5 h-full z-20" style="background:var(--accent)">
+                      <div class="w-2.5 h-2.5 -ml-1 accent-bg rotate-45"></div>
+                    </div>
+
+                    <div id="videoClip" data-name="intro.mp4" data-track="V1" class="clip absolute top-2 left-20 rounded-md p-3 w-72 h-12 cursor-grab text-sm font-medium flex items-center gap-2"
+                         style="background:var(--clip-video)">🎬 <span>intro.mp4</span></div>
+                    <div class="clip absolute top-2 left-[420px] rounded-md p-3 w-64 h-12 cursor-grab text-sm font-medium flex items-center gap-2" data-name="b-roll_02.mp4" data-track="V1"
+                         style="background:#4B7BDB">🎬 <span>b-roll_02.mp4</span></div>
+                    <div class="clip absolute top-2 left-[720px] rounded-md p-3 w-56 h-12 cursor-grab text-sm font-medium flex items-center gap-2" data-name="outro.mp4" data-track="V1"
+                         style="background:#3E6BC7">🎬 <span>outro.mp4</span></div>
+
+                    <div class="clip waveform absolute top-[68px] left-20 rounded-md p-3 w-72 h-12 cursor-grab text-sm font-medium flex items-center gap-2" data-name="voiceover.wav" data-track="A1"
+                         style="background:var(--clip-audio)">🎵 <span>voiceover.wav</span></div>
+                    <div class="clip waveform absolute top-[132px] left-20 rounded-md p-3 w-72 h-12 cursor-grab text-sm font-medium flex items-center gap-2" data-name="bg_music.mp3" data-track="A2"
+                         style="background:#3BAFA6">🎵 <span>bg_music.mp3</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right rail -->
+        <div class="space-y-4 sm:space-y-5 order-2">
+
+          <!-- Tabs -->
+          <div class="panel rounded-xl overflow-hidden">
+            <div class="flex text-[11px] sm:text-xs font-medium border-b overflow-x-auto" style="border-color:var(--border)">
+              <button data-tab="assistant" class="tab-btn active flex-1 min-w-[64px] py-3 border-b-2 border-transparent whitespace-nowrap">AI</button>
+              <button data-tab="text" class="tab-btn flex-1 min-w-[64px] py-3 border-b-2 border-transparent text-[color:var(--text-muted)] whitespace-nowrap">Text</button>
+              <button data-tab="captions" class="tab-btn flex-1 min-w-[64px] py-3 border-b-2 border-transparent text-[color:var(--text-muted)] whitespace-nowrap">Captions</button>
+              <button data-tab="audio" class="tab-btn flex-1 min-w-[64px] py-3 border-b-2 border-transparent text-[color:var(--text-muted)] whitespace-nowrap">Audio</button>
+              <button data-tab="fx" class="tab-btn flex-1 min-w-[64px] py-3 border-b-2 border-transparent text-[color:var(--text-muted)] whitespace-nowrap">Effects</button>
+              <button data-tab="inspector" class="tab-btn flex-1 min-w-[64px] py-3 border-b-2 border-transparent text-[color:var(--text-muted)] whitespace-nowrap">Inspector</button>
+            </div>
+
+            <!-- AI tab -->
+            <div id="panel-assistant" class="p-4">
+              <p class="text-sm">Hey Creator 👋</p>
+              <p class="text-xs text-[color:var(--text-muted)] mt-1.5">Ask me to trim silence, generate subtitles, or find the best highlight clips.</p>
+              <button class="mt-4 w-full accent-bg text-black font-semibold text-sm py-2.5 rounded-lg">Open AI Chat</button>
+              <div class="space-y-2 mt-4 max-h-56 overflow-y-auto">
+                <div class="panel-alt rounded-lg p-2.5 text-xs flex items-center justify-between gap-2">
+                  <span>Trim 2.4s of dead air in intro</span>
+                  <button class="apply-suggestion accent-text font-semibold shrink-0">Apply</button>
+                </div>
+                <div class="panel-alt rounded-lg p-2.5 text-xs flex items-center justify-between gap-2">
+                  <span>3 highlight moments found</span>
+                  <button class="apply-suggestion accent-text font-semibold shrink-0">View</button>
+                </div>
+                <div class="panel-alt rounded-lg p-2.5 text-xs flex items-center justify-between gap-2">
+                  <span>Suggested music: lo-fi beat</span>
+                  <button class="apply-suggestion accent-text font-semibold shrink-0">Preview</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Text tab -->
+            <div id="panel-text" class="p-4 space-y-4 hidden">
+              <div>
+                <label class="text-xs text-[color:var(--text-muted)]">Text</label>
+                <input id="textInput" type="text" placeholder="Enter text" class="w-full mt-1.5 panel-alt p-2.5 rounded-lg text-sm outline-none">
+              </div>
+              <div>
+                <label class="text-xs text-[color:var(--text-muted)]">Font</label>
+                <select class="w-full mt-1.5 p-2.5 rounded-lg text-sm">
+                  <option>Inter</option><option>Space Grotesk</option><option>Poppins</option><option>Oswald</option>
+                </select>
+              </div>
+              <div>
+                <div class="flex justify-between text-xs text-[color:var(--text-muted)] mb-1"><span>Size</span><span id="fontSizeVal" class="font-mono">40</span></div>
+                <input id="fontSize" type="range" min="10" max="150" value="40" class="w-full">
+              </div>
+              <div class="flex items-center gap-3">
+                <label class="text-xs text-[color:var(--text-muted)] shrink-0">Color</label>
+                <input type="color" value="#ffffff" class="h-9 flex-1 rounded-lg cursor-pointer bg-transparent">
+              </div>
+              <button id="addTextLayerBtn" class="w-full accent-bg text-black font-semibold py-2.5 rounded-lg text-sm">➕ Add Text Layer</button>
+            </div>
+
+            <!-- Captions tab -->
+            <div id="panel-captions" class="p-4 space-y-3 hidden">
+              <button class="tool-chip w-full text-left p-3 rounded-lg text-sm">🎬 Auto Subtitle</button>
+              <button class="tool-chip w-full text-left p-3 rounded-lg text-sm">🌍 Translate Subtitle</button>
+              <button class="tool-chip w-full text-left p-3 rounded-lg text-sm">📄 Export SRT</button>
+              <div>
+                <label class="text-xs text-[color:var(--text-muted)]">Caption style</label>
+                <select class="w-full mt-1.5 p-2.5 rounded-lg text-sm">
+                  <option>TikTok</option><option>YouTube</option><option>Minimal</option><option>Cinema</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Audio tab -->
+            <div id="panel-audio" class="p-4 space-y-3 hidden">
+              <div>
+                <label class="text-xs text-[color:var(--text-muted)]">Search music</label>
+                <input type="text" placeholder="Cinematic, lo-fi, epic…" class="w-full mt-1.5 panel-alt p-2.5 rounded-lg text-sm outline-none">
+              </div>
+              <div class="panel-alt p-2.5 rounded-lg flex items-center justify-between text-sm">
+                <span>🎵 Cinematic Intro</span>
+                <button class="tool-chip px-3 py-1 rounded text-xs">Add</button>
+              </div>
+              <div class="panel-alt p-2.5 rounded-lg flex items-center justify-between text-sm">
+                <span>🎵 LoFi Beat</span>
+                <button class="tool-chip px-3 py-1 rounded text-xs">Add</button>
+              </div>
+              <div class="flex gap-2 pt-1">
+                <button class="flex-1 py-2 rounded-lg text-xs font-medium text-white" style="background:var(--danger)">🎙 Record</button>
+                <button class="flex-1 panel-alt py-2 rounded-lg text-xs font-medium">▶ Play</button>
+              </div>
+            </div>
+
+            <!-- Effects tab -->
+            <div id="panel-fx" class="p-4 space-y-3 hidden">
+              <div class="grid grid-cols-2 gap-2">
+                <button class="tool-chip p-3 rounded-lg text-xs text-center">🎬<br>Cinematic</button>
+                <button class="tool-chip p-3 rounded-lg text-xs text-center">📷<br>Vintage</button>
+                <button class="tool-chip p-3 rounded-lg text-xs text-center">🔥<br>Neon</button>
+                <button class="tool-chip p-3 rounded-lg text-xs text-center">🤖<br>AI Enhance</button>
+              </div>
+              <div>
+                <label class="text-xs text-[color:var(--text-muted)]">Transition</label>
+                <select class="w-full mt-1.5 p-2.5 rounded-lg text-sm">
+                  <option>Fade</option><option>Zoom</option><option>Slide</option><option>Blur</option><option>AI Transition</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Inspector tab -->
+            <div id="panel-inspector" class="p-4 space-y-4 hidden">
+              <p id="inspectorEmpty" class="text-xs text-[color:var(--text-muted)]">Select a clip on the timeline to edit its properties.</p>
+              <div id="inspectorFields" class="space-y-4 hidden">
+                <p id="inspectorClipName" class="text-sm font-medium font-mono"></p>
+                <div>
+                  <div class="flex justify-between text-xs text-[color:var(--text-muted)] mb-1">
+                    <span>Opacity</span><span id="opacityVal" class="font-mono">100%</span>
+                  </div>
+                  <input id="opacitySlider" type="range" min="0" max="100" value="100" class="w-full">
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs text-[color:var(--text-muted)] mb-1">
+                    <span>Volume</span><span id="volumeVal" class="font-mono">100%</span>
+                  </div>
+                  <input id="volumeSlider" type="range" min="0" max="100" value="100" class="w-full">
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs text-[color:var(--text-muted)] mb-1">
+                    <span>Speed</span><span id="speedVal" class="font-mono">1.0×</span>
+                  </div>
+                  <input id="speedSlider" type="range" min="25" max="200" value="100" class="w-full">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Media Bin -->
+          <div class="panel rounded-xl p-4">
+            <h3 class="font-display font-semibold text-sm mb-3">Media Bin</h3>
+            <div class="panel-alt rounded-lg p-4 text-xs text-[color:var(--text-muted)] text-center">
+              No media imported
+            </div>
+          </div>
+
+          <!-- Storage -->
+          <div class="panel rounded-xl p-4">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-display font-semibold text-sm">Storage</h3>
+              <span class="font-mono text-xs text-[color:var(--text-muted)]">68%</span>
+            </div>
+            <div class="panel-alt rounded-full h-2 overflow-hidden">
+              <div class="h-2 rounded-full accent-bg" style="width:68%"></div>
+            </div>
+            <p class="text-xs text-[color:var(--text-muted)] mt-2">6.8 GB of 10 GB used</p>
+          </div>
+
+          <!-- Recent projects -->
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Asset Marketplace
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Download premium assets for projects
+
+</p>
+
+<input
+type="text"
+placeholder="Search assets"
+class="w-full mt-4 p-3 rounded-lg bg-slate-800 outline-none">
+
+<div class="grid grid-cols-2 gap-3 mt-5">
+
+<div class="panel-alt p-4 rounded-lg">
+
+🎬 Intro Pack
+
+<p class="text-xs mt-2 text-slate-400">
+
+25 Templates
+
+</p>
+
+</div>
+
+<div class="panel-alt p-4 rounded-lg">
+
+🔥 Viral Pack
+
+<p class="text-xs mt-2 text-slate-400">
+
+18 Templates
+
+</p>
+
+</div>
+
+<div class="panel-alt p-4 rounded-lg">
+
+🎵 Audio Pack
+
+<p class="text-xs mt-2 text-slate-400">
+
+40 Sounds
+
+</p>
+
+</div>
+
+<div class="panel-alt p-4 rounded-lg">
+
+📱 Reels Pack
+
+<p class="text-xs mt-2 text-slate-400">
+
+35 Assets
+
+</p>
+
+</div>
+
+<div class="panel-alt p-4 rounded-lg">
+
+💎 Premium Titles
+
+<p class="text-xs mt-2 text-slate-400">
+
+12 Packs
+
+</p>
+
+</div>
+
+<div class="panel-alt p-4 rounded-lg">
+
+✨ Motion Pack
+
+<p class="text-xs mt-2 text-slate-400">
+
+30 Effects
+
+</p>
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Video Templates
+
+</h3>
+
+<div class="space-y-3 mt-4">
+
+<div class="panel-alt p-3 rounded-lg">
+
+YouTube Intro Template
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Podcast Template
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Gaming Intro Template
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Travel Template
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Business Template
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Shorts Template
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Motion Elements
+
+</h3>
+
+<div class="grid grid-cols-3 gap-3 mt-4">
+
+<div class="panel-alt p-3 rounded-lg">
+
+⚡
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+💥
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+✨
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🔥
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🌈
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🎉
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🚀
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+⭐
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+💎
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Template Categories
+
+</h3>
+
+<div class="grid grid-cols-2 gap-3 mt-4">
+
+<div class="panel-alt p-3 rounded-lg">
+
+YouTube
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+TikTok
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Instagram
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Business
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Education
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Podcast
+
+</div>
+
+</div>
+
+</div>
+
+<!-- STEP 22 END -->
+
+<!-- STEP 23 -->
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Cloud Storage
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Sync projects across devices
+
+</p>
+
+<div class="mt-4">
+
+<div class="flex justify-between text-sm">
+
+<span>Used Storage</span>
+
+<span>7.2 GB / 20 GB</span>
+
+</div>
+
+<div class="bg-slate-800 rounded-full h-3 mt-3">
+
+<div class="accent-bg h-3 rounded-full w-[36%]">
+
+</div>
+
+</div>
+
+</div>
+
+<button class="accent-bg text-black px-4 py-2 rounded-lg mt-5">
+
+Upgrade Storage
+
+</button>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Team Collaboration
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Invite members to edit projects
+
+</p>
+
+<input
+type="email"
+placeholder="Enter email"
+class="w-full p-3 rounded-lg bg-slate-800 mt-4">
+
+<button
+class="accent-bg text-black px-4 py-2 rounded-lg mt-4">
+
+Invite Member
+
+</button>
+
+<div class="space-y-3 mt-5">
+
+<div class="panel-alt p-3 rounded-lg">
+
+👤 Ali — Editor
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+👤 Ahmed — Designer
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+👤 Sara — Reviewer
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Comments System
+
+</h3>
+
+<textarea
+
+rows="4"
+
+placeholder="Write comment..."
+
+class="w-full p-3 rounded-lg bg-slate-800 mt-4">
+
+</textarea>
+
+<button
+
+class="accent-bg text-black px-4 py-2 rounded-lg mt-4">
+
+Post Comment
+
+</button>
+
+<div class="space-y-3 mt-5">
+
+<div class="panel-alt p-3 rounded-lg">
+
+💬 Nice transition at 00:12
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+💬 Add subtitle animation
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+💬 Music volume is high
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Version History
+
+</h3>
+
+<div class="space-y-3 mt-4">
+
+<div class="panel-alt p-3 rounded-lg">
+
+Version 1.0 — Created
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Version 1.1 — Added Audio
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Version 1.2 — Subtitle Update
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Version 1.3 — Color Correction
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Version 2.0 — Final Export
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Shared Workspace
+
+</h3>
+
+<div class="space-y-3 mt-4">
+
+<div class="panel-alt p-3 rounded-lg">
+
+📁 Brand Assets
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+📁 Marketing Videos
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+📁 Podcast Episodes
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+📁 Team Templates
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+📁 Client Projects
+
+</div>
+
+</div>
+
+</div>
+
+<!-- STEP 23 END -->
+ <!-- STEP 24 -->
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Analytics Dashboard
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Track project performance
+
+</p>
+
+<div class="grid grid-cols-2 gap-3 mt-5">
+
+<div class="panel-alt p-4 rounded-lg">
+
+<p class="text-xs text-slate-400">
+
+Views
+
+</p>
+
+<p class="text-2xl font-bold mt-2">
+
+1.2M
+
+</p>
+
+</div>
+
+<div class="panel-alt p-4 rounded-lg">
+
+<p class="text-xs text-slate-400">
+
+Watch Time
+
+</p>
+
+<p class="text-2xl font-bold mt-2">
+
+8.4K Hrs
+
+</p>
+
+</div>
+
+<div class="panel-alt p-4 rounded-lg">
+
+<p class="text-xs text-slate-400">
+
+Subscribers
+
+</p>
+
+<p class="text-2xl font-bold mt-2">
+
+18K
+
+</p>
+
+</div>
+
+<div class="panel-alt p-4 rounded-lg">
+
+<p class="text-xs text-slate-400">
+
+CTR
+
+</p>
+
+<p class="text-2xl font-bold mt-2">
+
+7.8%
+
+</p>
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Revenue Tracker
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Estimated earnings
+
+</p>
+
+<div class="space-y-3 mt-5">
+
+<div class="panel-alt p-3 rounded-lg">
+
+January : $450
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+February : $720
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+March : $980
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+April : $1,250
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+AI Thumbnail Generator
+
+</h3>
+
+<input
+type="text"
+placeholder="Thumbnail title"
+class="w-full mt-4 p-3 rounded-lg bg-slate-800">
+
+<button
+class="accent-bg text-black px-4 py-2 rounded-lg mt-4">
+
+Generate Thumbnail
+
+</button>
+
+<div class="grid grid-cols-2 gap-3 mt-5">
+
+<div class="panel-alt h-28 rounded-lg flex items-center justify-center">
+
+🖼 Thumbnail 1
+
+</div>
+
+<div class="panel-alt h-28 rounded-lg flex items-center justify-center">
+
+🖼 Thumbnail 2
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+SEO Optimizer
+
+</h3>
+
+<input
+type="text"
+placeholder="Video Title"
+class="w-full mt-4 p-3 rounded-lg bg-slate-800">
+
+<textarea
+
+rows="4"
+
+placeholder="Description"
+
+class="w-full mt-4 p-3 rounded-lg bg-slate-800">
+
+</textarea>
+
+<div class="space-y-3 mt-5">
+
+<div class="panel-alt p-3 rounded-lg">
+
+Keyword Score : 92%
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Trending Tags Found
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+SEO Rating : Excellent
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Channel Manager
+
+</h3>
+
+<div class="space-y-3 mt-5">
+
+<div class="panel-alt p-3 rounded-lg">
+
+📺 YouTube Connected
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+📱 TikTok Connected
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+📸 Instagram Connected
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+💼 LinkedIn Connected
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+📘 Facebook Connected
+
+</div>
+
+</div>
+
+</div>
+
+<!-- STEP 24 END -->
+<!-- STEP 25 -->
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+AI Script Writer
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Generate scripts using AI
+
+</p>
+
+<textarea
+
+rows="5"
+
+placeholder="Write your idea..."
+
+class="w-full mt-4 p-3 rounded-lg bg-slate-800">
+
+</textarea>
+
+<button
+
+class="accent-bg text-black px-4 py-2 rounded-lg mt-4">
+
+Generate Script
+
+</button>
+
+<div class="space-y-3 mt-5">
+
+<div class="panel-alt p-3 rounded-lg">
+
+YouTube Script
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Podcast Script
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Advertisement Script
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+AI Video Generator
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Create videos from text
+
+</p>
+
+<input
+
+type="text"
+
+placeholder="Video prompt"
+
+class="w-full mt-4 p-3 rounded-lg bg-slate-800">
+
+<button
+
+class="accent-bg text-black px-4 py-2 rounded-lg mt-4">
+
+Generate Video
+
+</button>
+
+<div class="grid grid-cols-2 gap-3 mt-5">
+
+<div class="panel-alt h-28 rounded-lg flex items-center justify-center">
+
+🎬 Video 1
+
+</div>
+
+<div class="panel-alt h-28 rounded-lg flex items-center justify-center">
+
+🎬 Video 2
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Brand Kit Manager
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Manage your brand identity
+
+</p>
+
+<input
+
+type="text"
+
+placeholder="Brand Name"
+
+class="w-full mt-4 p-3 rounded-lg bg-slate-800">
+
+<input
+
+type="color"
+
+class="w-full h-12 mt-4 rounded-lg">
+
+<select
+
+class="w-full mt-4 p-3 rounded-lg bg-slate-800">
+
+<option>
+
+Poppins
+
+</option>
+
+<option>
+
+Inter
+
+</option>
+
+<option>
+
+Montserrat
+
+</option>
+
+</select>
+
+<button
+
+class="accent-bg text-black px-4 py-2 rounded-lg mt-4">
+
+Save Brand Kit
+
+</button>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Client Portal
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Share projects with clients
+
+</p>
+
+<input
+
+type="email"
+
+placeholder="Client Email"
+
+class="w-full mt-4 p-3 rounded-lg bg-slate-800">
+
+<button
+
+class="accent-bg text-black px-4 py-2 rounded-lg mt-4">
+
+Invite Client
+
+</button>
+
+<div class="space-y-3 mt-5">
+
+<div class="panel-alt p-3 rounded-lg">
+
+Client A
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Client B
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Client C
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Publishing Scheduler
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Schedule content publishing
+
+</p>
+
+<input
+
+type="date"
+
+class="w-full mt-4 p-3 rounded-lg bg-slate-800">
+
+<input
+
+type="time"
+
+class="w-full mt-4 p-3 rounded-lg bg-slate-800">
+
+<select
+
+class="w-full mt-4 p-3 rounded-lg bg-slate-800">
+
+<option>
+
+YouTube
+
+</option>
+
+<option>
+
+TikTok
+
+</option>
+
+<option>
+
+Instagram
+
+</option>
+
+<option>
+
+Facebook
+
+</option>
+
+</select>
+
+<button
+
+class="accent-bg text-black px-4 py-2 rounded-lg mt-4">
+
+Schedule Post
+
+</button>
+
+</div>
+
+<!-- STEP 25 END -->
+ <!-- STEP 27 -->
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Analytics Dashboard
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Track project performance
+
+</p>
+
+<div class="grid grid-cols-2 gap-3 mt-5">
+
+<div class="panel-alt p-4 rounded-lg">
+
+<p class="text-xs text-slate-400">
+
+Views
+
+</p>
+
+<p class="text-2xl font-bold mt-2">
+
+125K
+
+</p>
+
+</div>
+
+<div class="panel-alt p-4 rounded-lg">
+
+<p class="text-xs text-slate-400">
+
+Likes
+
+</p>
+
+<p class="text-2xl font-bold mt-2">
+
+18K
+
+</p>
+
+</div>
+
+<div class="panel-alt p-4 rounded-lg">
+
+<p class="text-xs text-slate-400">
+
+Comments
+
+</p>
+
+<p class="text-2xl font-bold mt-2">
+
+3.2K
+
+</p>
+
+</div>
+
+<div class="panel-alt p-4 rounded-lg">
+
+<p class="text-xs text-slate-400">
+
+Shares
+
+</p>
+
+<p class="text-2xl font-bold mt-2">
+
+5.4K
+
+</p>
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Audience Insights
+
+</h3>
+
+<div class="space-y-3 mt-4">
+
+<div class="panel-alt p-3 rounded-lg">
+
+18–24 Age Group
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+25–34 Age Group
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+35–44 Age Group
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+45+ Age Group
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Top Performing Videos
+
+</h3>
+
+<div class="space-y-3 mt-4">
+
+<div class="panel-alt p-3 rounded-lg">
+
+Gaming Montage
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Travel Vlog
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Podcast Episode
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Short Documentary
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Revenue Statistics
+
+</h3>
+
+<div class="grid grid-cols-2 gap-3 mt-4">
+
+<div class="panel-alt p-4 rounded-lg">
+
+<p class="text-xs text-slate-400">
+
+Monthly Revenue
+
+</p>
+
+<p class="text-xl font-bold mt-2">
+
+$2,450
+
+</p>
+
+</div>
+
+<div class="panel-alt p-4 rounded-lg">
+
+<p class="text-xs text-slate-400">
+
+Annual Revenue
+
+</p>
+
+<p class="text-xl font-bold mt-2">
+
+$28,900
+
+</p>
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Platform Growth
+
+</h3>
+
+<div class="space-y-3 mt-4">
+
+<div class="panel-alt p-3 rounded-lg">
+
+YouTube +12%
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Instagram +18%
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+TikTok +24%
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Facebook +8%
+
+</div>
+
+</div>
+
+</div>
+
+<!-- STEP 27 END -->
+ <!-- STEP 28 -->
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+AI Assistant Pro
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Smart editing suggestions powered by AI
+
+</p>
+
+<input
+type="text"
+placeholder="Ask AI anything..."
+class="w-full mt-4 p-3 rounded-lg bg-slate-800 outline-none">
+
+<div class="space-y-3 mt-5">
+
+<div class="panel-alt p-3 rounded-lg">
+
+🤖 Suggest better transitions
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🎬 Auto cut silent moments
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+📝 Generate subtitles
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🎵 Recommend background music
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+✨ Improve video quality
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Notification Center
+
+</h3>
+
+<p class="text-sm text-slate-400 mt-2">
+
+Latest updates
+
+</p>
+
+<div class="space-y-3 mt-5">
+
+<div class="panel-alt p-3 rounded-lg">
+
+✅ Export completed
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🎬 New template added
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+☁ Backup successful
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🤖 AI subtitles generated
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🎵 Music imported
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+User Profile
+
+</h3>
+
+<div class="flex items-center gap-4 mt-4">
+
+<div class="w-16 h-16 rounded-full bg-orange-500 flex items-center justify-center text-xl font-bold">
+
+M
+
+</div>
+
+<div>
+
+<p class="font-semibold">
+
+MR PAKISTANI HACKER
+
+</p>
+
+<p class="text-sm text-slate-400">
+
+Pro Creator
+
+</p>
+
+</div>
+
+</div>
+
+<div class="grid grid-cols-2 gap-3 mt-5">
+
+<div class="panel-alt p-3 rounded-lg">
+
+Projects : 24
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Exports : 89
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Storage : 6.8 GB
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+Credits : 520
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+Achievements
+
+</h3>
+
+<div class="grid grid-cols-3 gap-3 mt-4">
+
+<div class="panel-alt p-3 rounded-lg">
+
+🏆
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🚀
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🔥
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+⭐
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🎬
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+💎
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<div class="panel rounded-xl p-5 mt-5">
+
+<h3 class="font-display font-semibold">
+
+System Status
+
+</h3>
+
+<div class="space-y-3 mt-4">
+
+<div class="panel-alt p-3 rounded-lg">
+
+🟢 Server Online
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+☁ Cloud Synced
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+📦 Assets Updated
+
+</div>
+
+<div class="panel-alt p-3 rounded-lg">
+
+🤖 AI Engine Active
+
+</div>
+
+</div>
+
+</div>
+
+<!-- STEP 28 END -->
+
+          <div class="panel rounded-xl p-4">
+            <h3 class="font-display font-semibold text-sm mb-3">Recent Projects</h3>
+            <div class="space-y-2 text-sm">
+              <div class="panel-alt rounded-lg px-3 py-2.5 flex items-center justify-between gap-2">
+                <span class="truncate">YouTube Documentary</span><span class="font-mono text-xs text-[color:var(--text-muted)] shrink-0">12:04</span>
+              </div>
+              <div class="panel-alt rounded-lg px-3 py-2.5 flex items-center justify-between gap-2">
+                <span class="truncate">Gaming Montage</span><span class="font-mono text-xs text-[color:var(--text-muted)] shrink-0">03:41</span>
+              </div>
+              <div class="panel-alt rounded-lg px-3 py-2.5 flex items-center justify-between gap-2">
+                <span class="truncate">Podcast Episode</span><span class="font-mono text-xs text-[color:var(--text-muted)] shrink-0">44:12</span>
+              </div>
+              <div class="panel-alt rounded-lg px-3 py-2.5 flex items-center justify-between gap-2">
+                <span class="truncate">Short Video Edit</span><span class="font-mono text-xs text-[color:var(--text-muted)] shrink-0">00:58</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Activity -->
+      <div class="panel rounded-xl p-4">
+        <h3 class="font-display font-semibold text-sm mb-3">Activity</h3>
+        <div class="space-y-2.5 text-sm text-[color:var(--text-muted)]">
+          <p class="flex items-center gap-2"><span class="font-mono text-xs w-14 shrink-0">10:42</span> ✅ Video exported</p>
+          <p class="flex items-center gap-2"><span class="font-mono text-xs w-14 shrink-0">09:15</span> 🎬 Project created</p>
+          <p class="flex items-center gap-2"><span class="font-mono text-xs w-14 shrink-0">08:58</span> 🤖 AI generated subtitles</p>
+          <p class="flex items-center gap-2"><span class="font-mono text-xs w-14 shrink-0">08:30</span> 🎵 Audio uploaded</p>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- ============ NEW PROJECT MODAL ============ -->
+<div id="projectModal" class="fixed inset-0 hidden items-center justify-center bg-black/70 z-50 p-4">
+  <div class="panel w-full max-w-xl rounded-2xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto">
+    <h2 class="font-display text-lg sm:text-xl font-semibold">Create New Project</h2>
+
+    <input type="text" placeholder="Project name" class="w-full mt-4 panel-alt p-3 rounded-xl outline-none text-sm">
+
+    <div class="border-2 border-dashed rounded-xl p-6 sm:p-8 text-center mt-4" style="border-color:var(--border)">
+      <p class="text-sm text-[color:var(--text-muted)]">Drag video here</p>
+      <p class="text-xs text-[color:var(--text-muted)] mt-1">or</p>
+      <input id="videoInput" type="file" accept="video/*" class="hidden">
+      <button id="browseBtn" class="mt-3 accent-bg text-black text-sm font-semibold px-4 py-2 rounded-lg">Browse Files</button>
+      <p id="fileName" class="mt-3 text-xs text-[color:var(--text-muted)]">No file selected</p>
+    </div>
+
+    <div class="flex justify-end gap-3 mt-6">
+      <button id="closeModal" class="panel-alt px-5 py-2 rounded-lg text-sm">Cancel</button>
+      <button id="createProjectBtn" class="accent-bg text-black font-semibold px-5 py-2 rounded-lg text-sm">Create Project</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ EXPORT MODAL ============ -->
+<div id="exportModal" class="fixed inset-0 hidden items-center justify-center bg-black/70 z-50 p-4">
+  <div class="panel w-full max-w-md rounded-2xl p-5 sm:p-6 max-h-[90vh] overflow-y-auto">
+    <h2 class="font-display text-lg sm:text-xl font-semibold">Export video</h2>
+
+    <div class="space-y-4 mt-4">
+      <div>
+        <label class="text-xs text-[color:var(--text-muted)]">Format</label>
+        <select id="exportFormat" class="w-full mt-1 p-2.5 rounded-lg text-sm outline-none">
+          <option>MP4 (H.264)</option>
+          <option>MOV (ProRes)</option>
+          <option>WebM</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-xs text-[color:var(--text-muted)]">Resolution</label>
+        <select id="exportResolution" class="w-full mt-1 p-2.5 rounded-lg text-sm outline-none">
+          <option>4K (3840×2160)</option>
+          <option selected>1080p (1920×1080)</option>
+          <option>720p (1280×720)</option>
+        </select>
+      </div>
+      <div>
+        <div class="flex justify-between text-xs text-[color:var(--text-muted)] mb-1">
+          <span>Quality</span><span id="exportQualityVal" class="font-mono">High</span>
+        </div>
+        <input id="exportQuality" type="range" min="1" max="3" value="2" step="1" class="w-full">
+      </div>
+    </div>
+
+    <div id="exportProgressWrap" class="mt-5 hidden">
+      <div class="flex justify-between text-xs text-[color:var(--text-muted)] mb-1">
+        <span id="exportStage">Rendering…</span><span id="exportPercent" class="font-mono">0%</span>
+      </div>
+      <div class="panel-alt rounded-full h-2 overflow-hidden">
+        <div id="exportProgressBar" class="h-2 rounded-full accent-bg" style="width:0%"></div>
+      </div>
+    </div>
+
+    <div class="flex justify-end gap-3 mt-6">
+      <button id="closeExportModal" class="panel-alt px-5 py-2 rounded-lg text-sm">Cancel</button>
+      <button id="startExportBtn" class="accent-bg text-black font-semibold px-5 py-2 rounded-lg text-sm">Start export</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toastHost" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 px-4 w-full pointer-events-none"></div>
+
+
+<script src="script.js" defer></script>
+<!-- STEP 22 -->
+
+
+</body>
+</html>
